@@ -20,6 +20,8 @@ export class DeletedRecordsController {
     @Query('search') search?: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
     return this.deletedRecordsService.findAll({
       entityType,
@@ -27,6 +29,8 @@ export class DeletedRecordsController {
       search,
       startDate,
       endDate,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
     });
   }
 

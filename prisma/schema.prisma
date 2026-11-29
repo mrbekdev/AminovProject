@@ -53,6 +53,9 @@ model AttendanceDay {
   @@index([branchId])
   @@index([storeId])
   @@index([date])
+  @@index([userId, date])
+  @@index([storeId, date])
+  @@index([date, userId])
 }
 
 model AttendanceEvent {
@@ -816,6 +819,8 @@ model Bonus {
   @@index([branchId])
   @@index([bonusDate])
   @@index([transactionId])
+  @@index([userId, bonusDate])
+  @@index([branchId, bonusDate])
 }
 
 model SalaryPayment {
@@ -838,6 +843,8 @@ model SalaryPayment {
   @@index([createdById])
   @@index([paymentDate])
   @@index([branchId])
+  @@index([userId, paymentDate])
+  @@index([branchId, paymentDate])
 }
 
 model TransactionBonusProduct {
@@ -1272,6 +1279,9 @@ model DeletedRecord {
   @@index([entityType])
   @@index([createdAt])
   @@index([branchId])
+  @@index([entityType, createdAt])
+  @@index([branchId, createdAt])
+  @@index([entityType, branchId, createdAt])
 }
 
 model TradeInProduct {

@@ -401,6 +401,16 @@ export class AttendanceController {
     return this.attendanceService.getTodayAttendance();
   }
 
+  @Get('attendance/salary-summary')
+  getSalarySummary(@Query() query: any) {
+    return this.attendanceService.getSalarySummary(query);
+  }
+
+  @Get('attendance/employee-salary/:userId')
+  getEmployeeSalaryDetail(@Param('userId') userId: string, @Query() query: any) {
+    return this.attendanceService.getEmployeeSalaryDetail(+userId, query);
+  }
+
   @Get('attendance/history/:employeeId')
   getHistory(@Param('employeeId') employeeId: string) {
     return this.attendanceService.getEmployeeHistory(+employeeId);

@@ -1618,4 +1618,309 @@ export class AttendanceService {
       })),
     };
   }
+
+  private getShiftHoursBackend(startStr?: string | null, endStr?: string | null): number {
+    if (!startStr || !endStr) return 9;
+    const [sh, sm] = String(startStr).split(':').map(Number);
+    const [eh, em] = String(endStr).split(':').map(Number);
+    if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return 9;
+    const startMins = sh * 60 + sm;
+    let endMins = eh * 60 + em;
+    if (endMins <= startMins) endMins += 24 * 60;
+    const diff = (endMins - startMins) / 60;
+    return diff > 0 ? diff : 9;
+  }
+
+  private isSalesBonusBackend(b: { transactionId?: number | null; reason?: string | null; description?: string | null }): boolean {
+    if (!b) return false;
+    if (b.transactionId) return true;
+    const reason = String(b.reason || '').toUpperCase();
+    if (reason === 'SALES_BONUS' || reason === 'SALES_PENALTY') return true;
+    if (reason.includes('SALE') || reason.includes('SOTUV')) return true;
+    const desc = String(b.description || '').toLowerCase();
+    return (
+      desc.includes('transaction id') ||
+      desc.includes('kelish narxidan') ||
+      desc.includes('sotuv') ||
+      desc.includes('kamomad') ||
+      desc.includes('zarar') ||
+      desc.includes('past sotuv')
+    );
+  }
+
+  private isExtraBonusBackend(b: { transactionId?: number | null; reason?: string | null; description?: string | null; amount?: number | null }): boolean {
+    if (!b || this.isSalesBonusBackend(b)) return false;
+    if (Number(b.amount || 0) <= 0) return false;
+    const reason = String(b.reason || '').toUpperCase();
+    if (reason === 'SALES_PENALTY' || reason === 'SALES_BONUS') return false;
+    return true;
+  }
+
+  // ===== Backend-Computed Total Salary Summary for All Employees =====
+  async getSalarySummary(query: any) {
+    const now = new Date();
+    const defaultStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const startDay = query.start_date ? startOfDayUTC(new Date(query.start_date)) : defaultStart;
+    const endDay = query.end_date ? startOfDayUTC(new Date(query.end_date)) : startOfDayUTC(now);
+
+    const payStart = query.start_date ? new Date(query.start_date) : defaultStart;
+    const payEnd = query.end_date ? new Date(query.end_date) : new Date(now);
+    payEnd.setHours(23, 59, 59, 999);
+
+    const userWhere: any = { status: 'ACTIVE', role: { not: 'BIGADMIN' } };
+    if (query.store_id && query.store_id !== 'ALL') {
+      userWhere.storeId = parseInt(query.store_id);
+    }
+    if (query.include_hidden !== 'true') {
+      userWhere.isHidden = false;
+    }
+
+    const users = await this.prisma.user.findMany({
+      where: userWhere,
+      select: {
+        id: true,
+        monthlySalary: true,
+        workStartTime: true,
+        workEndTime: true,
+      },
+    });
+
+    const userIds = users.map((u) => u.id);
+    if (userIds.length === 0) {
+      return {
+        totalCalculatedSalary: 0,
+        totalPaidSalary: 0,
+        totalRemainingSalary: 0,
+        employeeCount: 0,
+      };
+    }
+
+    const [attGrouped, paidGrouped, bonusesList] = await Promise.all([
+      this.prisma.attendanceDay.groupBy({
+        by: ['userId'],
+        where: {
+          userId: { in: userIds },
+          date: { gte: startDay, lte: endDay },
+        },
+        _sum: {
+          totalMinutes: true,
+          bonusAmount: true,
+          penaltyAmount: true,
+        },
+      }),
+      this.prisma.salaryPayment.groupBy({
+        by: ['userId'],
+        where: {
+          userId: { in: userIds },
+          paymentDate: { gte: payStart, lte: payEnd },
+        },
+        _sum: { amount: true },
+      }),
+      this.prisma.bonus.findMany({
+        where: {
+          userId: { in: userIds },
+          bonusDate: { gte: payStart, lte: payEnd },
+        },
+        select: {
+          userId: true,
+          amount: true,
+          reason: true,
+          description: true,
+          transactionId: true,
+        },
+      }),
+    ]);
+
+    const attMap = new Map(attGrouped.map((a) => [a.userId, a._sum]));
+    const paidMap = new Map(paidGrouped.map((p) => [p.userId, Number(p._sum.amount || 0)]));
+    const bonusMap = new Map<number, { kpi: number; extra: number }>();
+
+    for (const b of bonusesList) {
+      const entry = bonusMap.get(b.userId) || { kpi: 0, extra: 0 };
+      const amt = Number(b.amount || 0);
+      if (this.isSalesBonusBackend(b)) {
+        entry.kpi += amt;
+      } else if (this.isExtraBonusBackend(b)) {
+        entry.extra += amt;
+      }
+      bonusMap.set(b.userId, entry);
+    }
+
+    let totalCalculatedSalary = 0;
+    let totalPaidSalary = 0;
+
+    for (const u of users) {
+      const baseSalary = Number(u.monthlySalary || 5000000);
+      const shiftHours = this.getShiftHoursBackend(u.workStartTime, u.workEndTime);
+      const minuteRate = baseSalary / (30 * shiftHours * 60);
+
+      const att = attMap.get(u.id);
+      const workedMinutes = Number(att?.totalMinutes || 0);
+      const attBonuses = Number(att?.bonusAmount || 0);
+      const attPenalties = Number(att?.penaltyAmount || 0);
+
+      const earnedWorked = Math.round(workedMinutes * minuteRate);
+      const netAttendance = earnedWorked + attBonuses - attPenalties;
+
+      const bEntry = bonusMap.get(u.id) || { kpi: 0, extra: 0 };
+      const empCalculated = netAttendance + bEntry.extra + bEntry.kpi;
+      const empPaid = paidMap.get(u.id) || 0;
+
+      totalCalculatedSalary += empCalculated;
+      totalPaidSalary += empPaid;
+    }
+
+    const totalRemainingSalary = totalCalculatedSalary - totalPaidSalary;
+
+    return {
+      totalCalculatedSalary: Math.round(totalCalculatedSalary),
+      totalPaidSalary: Math.round(totalPaidSalary),
+      totalRemainingSalary: Math.round(totalRemainingSalary),
+      employeeCount: users.length,
+    };
+  }
+
+  // ===== Fast Single-Employee Monthly Salary & Attendance Detail =====
+  async getEmployeeSalaryDetail(userId: number, query: any) {
+    const now = new Date();
+    const defaultStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const startDay = query.start_date ? startOfDayUTC(new Date(query.start_date)) : defaultStart;
+    const endDay = query.end_date ? startOfDayUTC(new Date(query.end_date)) : startOfDayUTC(now);
+
+    const payStart = query.start_date ? new Date(query.start_date) : defaultStart;
+    const payEnd = query.end_date ? new Date(query.end_date) : new Date(now);
+    payEnd.setHours(23, 59, 59, 999);
+
+    const [user, days, bonuses, salaryPayments] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          monthlySalary: true,
+          workStartTime: true,
+          workEndTime: true,
+        },
+      }),
+      this.prisma.attendanceDay.findMany({
+        where: {
+          userId,
+          date: { gte: startDay, lte: endDay },
+        },
+        select: {
+          id: true,
+          date: true,
+          checkInAt: true,
+          checkOutAt: true,
+          totalMinutes: true,
+          lateMinutes: true,
+          penaltyAmount: true,
+          bonusAmount: true,
+          status: true,
+          notes: true,
+        },
+        orderBy: { date: 'desc' },
+      }),
+      this.prisma.bonus.findMany({
+        where: {
+          userId,
+          bonusDate: { gte: payStart, lte: payEnd },
+        },
+        select: {
+          id: true,
+          amount: true,
+          reason: true,
+          description: true,
+          bonusDate: true,
+          transactionId: true,
+        },
+        orderBy: { bonusDate: 'desc' },
+      }),
+      this.prisma.salaryPayment.findMany({
+        where: {
+          userId,
+          paymentDate: { gte: payStart, lte: payEnd },
+        },
+        select: {
+          id: true,
+          amount: true,
+          paymentType: true,
+          paymentDate: true,
+          notes: true,
+          createdBy: {
+            select: { id: true, firstName: true, lastName: true, username: true },
+          },
+        },
+        orderBy: { paymentDate: 'desc' },
+      }),
+    ]);
+
+    let totalWorkedMinutes = 0;
+    let lateMins = 0;
+    let totalPenalties = 0;
+    let totalBonuses = 0;
+    let workedDaysCount = 0;
+
+    for (const d of days) {
+      const mins = Number(d.totalMinutes || 0);
+      totalWorkedMinutes += mins;
+      lateMins += Number(d.lateMinutes || 0);
+      totalPenalties += Number(d.penaltyAmount || 0);
+      totalBonuses += Number(d.bonusAmount || 0);
+      if (d.checkInAt || mins > 0) {
+        workedDaysCount += 1;
+      }
+    }
+
+    const baseSalary = Number(user?.monthlySalary || 5000000);
+    const shiftHours = this.getShiftHoursBackend(user?.workStartTime, user?.workEndTime);
+    const shiftHoursFormatted = Math.round(shiftHours * 10) / 10;
+    const monthlyWorkDays = 30;
+    const dailyRate = Math.round(baseSalary / monthlyWorkDays);
+    const hourlyRate = Math.round(dailyRate / shiftHours);
+    const minuteRate = baseSalary / (monthlyWorkDays * shiftHours * 60);
+
+    const earnedWorkedSalary = Math.round(totalWorkedMinutes * minuteRate);
+    const netAttendanceSalary = earnedWorkedSalary + totalBonuses - totalPenalties;
+
+    let kpiSalesBonus = 0;
+    let extraBonusTotal = 0;
+    for (const b of bonuses) {
+      const amt = Number(b.amount || 0);
+      if (this.isSalesBonusBackend(b)) {
+        kpiSalesBonus += amt;
+      } else if (this.isExtraBonusBackend(b)) {
+        extraBonusTotal += amt;
+      }
+    }
+
+    const totalPaidSalary = salaryPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const attendanceTotalCalculated = netAttendanceSalary + extraBonusTotal;
+    const attendanceRemainingBalance = attendanceTotalCalculated - totalPaidSalary;
+    const grandTotalWithKpiCalculated = attendanceTotalCalculated + kpiSalesBonus;
+    const grandTotalWithKpiRemaining = grandTotalWithKpiCalculated - totalPaidSalary;
+
+    return {
+      workedDaysCount,
+      totalWorkedMinutes,
+      lateMins,
+      totalPenalties,
+      totalBonuses,
+      baseSalary,
+      shiftHoursFormatted,
+      dailyRate,
+      hourlyRate,
+      earnedWorkedSalary,
+      netAttendanceSalary,
+      kpiSalesBonus,
+      extraBonusTotal,
+      totalPaidSalary,
+      attendanceTotalCalculated,
+      attendanceRemainingBalance,
+      grandTotalWithKpiCalculated,
+      grandTotalWithKpiRemaining,
+      bonuses,
+      salaryPayments,
+      dailyRows: days,
+    };
+  }
 }
