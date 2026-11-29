@@ -139,7 +139,27 @@ export class UserService {
       skip,
       take,
       where,
-      include: { 
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        username: true,
+        role: true,
+        branchId: true,
+        storeId: true,
+        status: true,
+        workStartTime: true,
+        workEndTime: true,
+        workShift: true,
+        position: true,
+        monthlySalary: true,
+        passportSeries: true,
+        jshshir: true,
+        birthDate: true,
+        isHidden: true,
+        createdAt: true,
+        updatedAt: true,
         branch: true,
         allowedBranches: {
           include: {

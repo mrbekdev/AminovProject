@@ -1408,8 +1408,8 @@ return {
     where: whereClause,
     include: {
       customer: true,
-      user: true,
-      soldBy: true,
+      user: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, role: true, branchId: true } },
+      soldBy: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, role: true, branchId: true } },
       fromBranch: true,
       toBranch: true,
       items: {
@@ -1483,8 +1483,8 @@ return {
     where: { id },
     include: {
       customer: true,
-      user: true,
-      soldBy: true,
+      user: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, role: true, branchId: true } },
+      soldBy: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, role: true, branchId: true } },
       fromBranch: true,
       toBranch: true,
       items: {
@@ -1498,7 +1498,7 @@ return {
       },
       paymentSchedules: {
         orderBy: { month: 'asc' },
-        include: { paidBy: true }
+        include: { paidBy: { select: { id: true, firstName: true, lastName: true, username: true } } }
       },
       payments: true,
       tradeInProducts: {
@@ -1510,8 +1510,8 @@ return {
       },
       tasks: {
         include: {
-          auditor: true,
-          uydanCollectedBy: true,
+          auditor: { select: { id: true, firstName: true, lastName: true, username: true, phone: true } },
+          uydanCollectedBy: { select: { id: true, firstName: true, lastName: true, username: true } },
         }
       },
       bonusProducts: {
@@ -1539,7 +1539,7 @@ return {
         orderBy: { createdAt: 'desc' }
       },
       creditRepayments: {
-        include: { paidBy: true },
+        include: { paidBy: { select: { id: true, firstName: true, lastName: true, username: true } } },
         orderBy: { paidAt: 'desc' }
       },
     }

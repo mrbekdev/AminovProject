@@ -259,6 +259,10 @@ model User {
   @@index([phone])
   @@index([branchId])
   @@index([storeId])
+  @@index([role])
+  @@index([status])
+  @@index([role, status])
+  @@index([isHidden])
 }
 
 model Store {
@@ -397,6 +401,9 @@ model Product {
   @@index([isDeleted, name, id])
   @@index([isDeleted, status])
   @@index([isDeleted, bonusPercentage])
+  @@index([barcode])
+  @@index([branchId, isDeleted, quantity])
+  @@index([isDeleted, quantity])
 }
 
 model DefectiveLog {
@@ -547,6 +554,11 @@ model Transaction {
   @@index([userId, createdAt])
   @@index([fromBranchId, createdAt])
   @@index([toBranchId, createdAt])
+  @@index([type, status, createdAt])
+  @@index([fromBranchId, type, createdAt])
+  @@index([paymentType, status])
+  @@index([deliveryType, deliverySent])
+  @@index([remainingBalance])
 }
 
 model TransactionItem {
@@ -570,6 +582,8 @@ model TransactionItem {
 
   @@index([transactionId])
   @@index([productId])
+  @@index([status])
+  @@index([productId, status])
 }
 
 model TransactionPayment {
@@ -647,6 +661,14 @@ model PaymentSchedule {
   paidBy           User?              @relation(fields: [paidByUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   repayments       PaymentRepayment[]
   creditRepayments CreditRepayment[]
+
+  @@index([transactionId])
+  @@index([isPaid])
+  @@index([dueDate])
+  @@index([paidAt])
+  @@index([paidByUserId])
+  @@index([transactionId, isPaid])
+  @@index([isPaid, dueDate])
 }
 
 model PaymentRepayment {
@@ -1120,6 +1142,8 @@ model Notification {
   user User @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
 }
 
 enum DebtReportStatus {

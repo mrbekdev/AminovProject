@@ -117,10 +117,30 @@ export class CustomerService {
       include: { 
         transactions: { 
           include: { 
-            items: { include: { product: true } },
+            items: {
+              include: {
+                product: {
+                  select: {
+                    id: true,
+                    name: true,
+                    model: true,
+                    barcode: true,
+                    price: true,
+                    marketPrice: true,
+                  }
+                }
+              }
+            },
             paymentSchedules: {
               include: {
-                paidBy: true
+                paidBy: {
+                  select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    username: true,
+                  }
+                }
               }
             }
           } 

@@ -3,6 +3,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateCashierReportDto } from './dto/create-cashier-report.dto';
 import { UpdateCashierReportDto } from './dto/update-cashier-report.dto';
 
+const SAFE_CASHIER_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  username: true,
+  role: true,
+};
+
 @Injectable()
 export class CashierReportService {
   constructor(private prisma: PrismaService) { }
@@ -11,7 +19,7 @@ export class CashierReportService {
     return this.prisma.cashierReport.create({
       data: createCashierReportDto,
       include: {
-        cashier: true,
+        cashier: { select: SAFE_CASHIER_SELECT },
         branch: true,
       },
     });
@@ -43,7 +51,7 @@ export class CashierReportService {
     return this.prisma.cashierReport.findMany({
       where,
       include: {
-        cashier: true,
+        cashier: { select: SAFE_CASHIER_SELECT },
         branch: true,
       },
       orderBy: {
@@ -57,7 +65,7 @@ export class CashierReportService {
     return this.prisma.cashierReport.findUnique({
       where: { id },
       include: {
-        cashier: true,
+        cashier: { select: SAFE_CASHIER_SELECT },
         branch: true,
       },
     });
@@ -68,7 +76,7 @@ export class CashierReportService {
       where: { id },
       data: updateCashierReportDto,
       include: {
-        cashier: true,
+        cashier: { select: SAFE_CASHIER_SELECT },
         branch: true,
       },
     });
