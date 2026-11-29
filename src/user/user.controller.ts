@@ -82,13 +82,15 @@ export class UserController {
   @ApiQuery({ name: 'skip', required: false })
   @ApiQuery({ name: 'take', required: false })
   @ApiQuery({ name: 'role', required: false })
+  @ApiQuery({ name: 'light', required: false })
   async findAll(
     @Query('skip') skip = '0',
     @Query('take') take = '100',
     @Query('role') role?: string,
-    @Query('branchId') branchId?: string
+    @Query('branchId') branchId?: string,
+    @Query('light') light?: string
   ) {
-    return this.userService.findAll(+skip, +take, role, branchId ? +branchId : undefined);
+    return this.userService.findAll(+skip, +take, role, branchId ? +branchId : undefined, light === 'true');
   }
 
   @Put(':id')

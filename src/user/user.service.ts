@@ -104,7 +104,7 @@ export class UserService {
     });
   }
 
-  async findAll(skip: number, take: number, role?: string, branchId?: number) {
+  async findAll(skip: number, take: number, role?: string, branchId?: number, light = false) {
     const where: any = {
       status: {
         not: 'DELETED',
@@ -115,6 +115,25 @@ export class UserService {
     }
     if (branchId) {
       where.branchId = branchId;
+    }
+    if (light) {
+      return this.prisma.user.findMany({
+        skip,
+        take,
+        where,
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          username: true,
+          phone: true,
+          role: true,
+          status: true,
+          branchId: true,
+          isHidden: true,
+        },
+        orderBy: { id: 'asc' },
+      });
     }
     return this.prisma.user.findMany({
       skip,
