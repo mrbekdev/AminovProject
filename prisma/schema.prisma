@@ -1279,9 +1279,6 @@ model DeletedRecord {
   @@index([entityType])
   @@index([createdAt])
   @@index([branchId])
-  @@index([entityType, createdAt])
-  @@index([branchId, createdAt])
-  @@index([entityType, branchId, createdAt])
 }
 
 model TradeInProduct {

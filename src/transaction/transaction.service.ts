@@ -228,11 +228,21 @@ export class TransactionService {
       },
       include: {
         customer: true,
-        user: true,
-        soldBy: true,
+        user: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, role: true, branchId: true } },
+        soldBy: { select: { id: true, firstName: true, lastName: true, username: true, phone: true, role: true, branchId: true } },
         items: {
           include: {
-            product: true
+            product: {
+              select: {
+                id: true,
+                name: true,
+                model: true,
+                barcode: true,
+                price: true,
+                marketPrice: true,
+                branchId: true,
+              }
+            }
           }
         },
         paymentSchedules: true,
